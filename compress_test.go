@@ -381,3 +381,23 @@ func TestLosslessProfileCompactsJSON(t *testing.T) {
 		t.Errorf("expected savings from JSON compaction; stats=%+v", stats)
 	}
 }
+
+// The lossless pass must not round numbers: 64-bit ids are past float64's
+// exact integer range, and long decimals past its precision.
+func TestCrushJSONKeepsNumbersExact(t *testing.T) {
+	got, ok := crushJSON(`{ "id": 1154249891151022960, "amount": 0.1000000000000000055511, "n": 1.50 }`, false)
+	if !ok {
+		t.Fatal("crushJSON returned ok=false for valid JSON")
+	}
+	for _, want := range []string{`"id":1154249891151022960`, `"amount":0.1000000000000000055511`, `"n":1.50`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("compact JSON missing %q; got %q", want, got)
+		}
+	}
+}
+
+func TestCrushJSONRejectsTrailingData(t *testing.T) {
+	if _, ok := crushJSON(`{"a": 1} {"b": 2}`, false); ok {
+		t.Error("crushJSON accepted two JSON values")
+	}
+}

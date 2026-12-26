@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"sort"
 	"strings"
 )
@@ -42,9 +43,16 @@ func crushJSON(s string, dropNulls bool) (string, bool) {
 // crushJSONOpts is crushJSON with optional array-of-objects tabularisation.
 func crushJSONOpts(s string, dropNulls, tabularize bool) (string, bool) {
 	s = strings.TrimSpace(s)
+	// UseNumber keeps every number as the text it arrived as. Decoding into
+	// float64 would round integers past 2^53 (64-bit ids) and long decimals.
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
 	var v interface{}
-	if err := json.Unmarshal([]byte(s), &v); err != nil {
+	if err := dec.Decode(&v); err != nil {
 		return "", false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "", false // trailing data, which json.Unmarshal also rejected
 	}
 	if dropNulls {
 		v = pruneJSON(v)
